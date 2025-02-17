@@ -1,0 +1,234 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+env:
+  DEPLOY_TIMEOUT: 300
+  HEALTH_CHECK_RETRIES: 5
+  HEALTH_CHECK_INTERVAL: 30
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [18.x]
+
+    steps:
+    - uses: actions/checkout@v3
+
+    - name: Use Node.js ${{ matrix.node-version }}
+      uses: actions/setup-node@v3
+      with:
+        node-version: ${{ matrix.node-version }}
+        cache: 'npm'
+
+    - name: Cache dependencies
+      uses: actions/cache@v3
+      with:
+        path: |
+          **/node_modules
+        key: ${{ runner.os }}-node-${{ hashFiles('**/package-lock.json') }}
+        restore-keys: |
+          ${{ runner.os }}-node-
+
+    - name: Install Frontend Dependencies
+      working-directory: ./frontend
+      run: npm ci
+
+    - name: Install Backend Dependencies
+      working-directory: ./backend
+      run: npm ci
+
+    - name: Run Frontend Linting
+      working-directory: ./frontend
+      run: |
+        npm run lint
+        npm run prettier:check
+
+    - name: Run Frontend Tests
+      working-directory: ./frontend
+      run: npm run test:ci
+
+    - name: Run Frontend Build
+      working-directory: ./frontend
+      run: npm run build:prod
+
+    - name: Run Backend Tests
+      working-directory: ./backend
+      run: npm run test
+
+    - name: Run Backend Build
+      working-directory: ./backend
+      run: npm run build
+
+    - name: Upload Frontend Coverage
+      uses: actions/upload-artifact@v3
+      with:
+        name: frontend-coverage
+        path: frontend/coverage
+
+    - name: Upload Backend Coverage
+      uses: actions/upload-artifact@v3
+      with:
+        name: backend-coverage
+        path: backend/coverage
+
+  security:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+
+    - name: Run Frontend Security Audit
+      working-directory: ./frontend
+      run: npm audit
+
+    - name: Run Backend Security Audit
+      working-directory: ./backend
+      run: npm audit
+
+    - name: Run SAST Scan
+      uses: github/codeql-action/analyze@v2
+
+  performance:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+
+    - name: Run Lighthouse CI
+      uses: treosh/lighthouse-ci-action@v9
+      with:
+        urls: |
+          https://staging.cascade.ai
+        uploadArtifacts: true
+        temporaryPublicStorage: true
+
+  deploy-staging:
+    needs: [test, security, performance]
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    environment: staging
+    outputs:
+      deployment_id: ${{ steps.deploy.outputs.deployment_id }}
+    steps:
+    - uses: actions/checkout@v3
+
+    - name: Configure GCP Credentials
+      uses: google-github-actions/auth@v1
+      with:
+        credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+    - name: Set up Cloud SDK
+      uses: google-github-actions/setup-gcloud@v1
+
+    - name: Store Current Version
+      run: |
+        echo "CURRENT_VERSION=$(gcloud run services describe cascade-backend-staging --platform managed --region us-central1 --format='value(status.latestReadyRevisionName)')" >> $GITHUB_ENV
+
+    - name: Deploy to Cloud Run
+      id: deploy
+      run: |
+        chmod +x ./deploy.sh
+        ./deploy.sh staging
+        echo "deployment_id=$(date +%s)" >> $GITHUB_OUTPUT
+
+    - name: Health Check
+      run: |
+        HEALTH_CHECK_URL="${{ env.STAGING_URL }}/health"
+        for i in $(seq 1 ${{ env.HEALTH_CHECK_RETRIES }}); do
+          echo "Health check attempt $i of ${{ env.HEALTH_CHECK_RETRIES }}"
+          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" $HEALTH_CHECK_URL)
+          if [ "$RESPONSE" == "200" ]; then
+            echo "Health check passed"
+            exit 0
+          fi
+          sleep ${{ env.HEALTH_CHECK_INTERVAL }}
+        done
+        echo "Health check failed after ${{ env.HEALTH_CHECK_RETRIES }} attempts"
+        exit 1
+
+    - name: Rollback on Failure
+      if: failure()
+      run: |
+        echo "Deployment failed, rolling back to ${{ env.CURRENT_VERSION }}"
+        chmod +x ./scripts/rollback.sh
+        ./scripts/rollback.sh staging ${{ env.CURRENT_VERSION }}
+
+  deploy-production:
+    needs: [test, security, performance]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    outputs:
+      deployment_id: ${{ steps.deploy.outputs.deployment_id }}
+    steps:
+    - uses: actions/checkout@v3
+
+    - name: Configure GCP Credentials
+      uses: google-github-actions/auth@v1
+      with:
+        credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+    - name: Set up Cloud SDK
+      uses: google-github-actions/setup-gcloud@v1
+
+    - name: Store Current Version
+      run: |
+        echo "CURRENT_VERSION=$(gcloud run services describe cascade-backend-production --platform managed --region us-central1 --format='value(status.latestReadyRevisionName)')" >> $GITHUB_ENV
+
+    - name: Deploy to Cloud Run
+      id: deploy
+      run: |
+        chmod +x ./deploy.sh
+        ./deploy.sh production
+        echo "deployment_id=$(date +%s)" >> $GITHUB_OUTPUT
+
+    - name: Health Check
+      run: |
+        HEALTH_CHECK_URL="${{ env.PRODUCTION_URL }}/health"
+        for i in $(seq 1 ${{ env.HEALTH_CHECK_RETRIES }}); do
+          echo "Health check attempt $i of ${{ env.HEALTH_CHECK_RETRIES }}"
+          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" $HEALTH_CHECK_URL)
+          if [ "$RESPONSE" == "200" ]; then
+            echo "Health check passed"
+            exit 0
+          fi
+          sleep ${{ env.HEALTH_CHECK_INTERVAL }}
+        done
+        echo "Health check failed after ${{ env.HEALTH_CHECK_RETRIES }} attempts"
+        exit 1
+
+    - name: Rollback on Failure
+      if: failure()
+      run: |
+        echo "Deployment failed, rolling back to ${{ env.CURRENT_VERSION }}"
+        chmod +x ./scripts/rollback.sh
+        ./scripts/rollback.sh production ${{ env.CURRENT_VERSION }}
+
+  monitor-deployment:
+    needs: [deploy-staging, deploy-production]
+    runs-on: ubuntu-latest
+    steps:
+    - name: Monitor Deployment Health
+      run: |
+        ENVIRONMENT=${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
+        URL=${{ github.ref == 'refs/heads/main' && env.PRODUCTION_URL || env.STAGING_URL }}
+        
+        echo "Monitoring $ENVIRONMENT deployment..."
+        
+        for i in $(seq 1 60); do
+          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" $URL/health)
+          if [ "$RESPONSE" != "200" ]; then
+            echo "Service unhealthy, initiating rollback..."
+            chmod +x ./scripts/rollback.sh
+            ./scripts/rollback.sh $ENVIRONMENT ${{ env.CURRENT_VERSION }}
+            exit 1
+          fi
+          sleep 60
+        done
