@@ -1,0 +1,50 @@
+{
+  "kind": "collectionType",
+  "collectionName": "waitlists",
+  "info": {
+    "singularName": "waitlist",
+    "pluralName": "waitlists",
+    "displayName": "Waitlist",
+    "description": "Waitlist registration and verification system"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "attributes": {
+    "email": {
+      "type": "email",
+      "required": true,
+      "unique": true
+    },
+    "businessRole": {
+      "type": "string",
+      "required": true
+    },
+    "verificationToken": {
+      "type": "string",
+      "private": true
+    },
+    "tokenExpiry": {
+      "type": "datetime"
+    },
+    "attempts": {
+      "type": "integer",
+      "default": 0,
+      "min": 0,
+      "max": 3
+    },
+    "lastAttempt": {
+      "type": "datetime"
+    },
+    "status": {
+      "type": "enumeration",
+      "enum": [
+        "pending",
+        "verified",
+        "blocked"
+      ],
+      "default": "pending",
+      "required": true
+    }
+  }
+}
