@@ -40,6 +40,12 @@ import { SuccessMessageComponent } from './components/success-message/success-me
     WaitlistFormComponent,
     VerificationStatusComponent,
     SuccessMessageComponent
+  ],
+  exports: [
+    WaitlistModalComponent,
+    WaitlistFormComponent,
+    VerificationStatusComponent,
+    SuccessMessageComponent
   ]
 })
 export class WaitlistModule { }

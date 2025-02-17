@@ -1,0 +1,77 @@
+version: '3.8'
+
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        ENVIRONMENT: ${ENVIRONMENT:-production}
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - modelverse-network
+    environment:
+      - NODE_ENV=${ENVIRONMENT:-production}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "1337:1337"
+    depends_on:
+      - postgres
+    networks:
+      - modelverse-network
+    environment:
+      - NODE_ENV=${ENVIRONMENT:-production}
+      - DATABASE_HOST=postgres
+      - DATABASE_PORT=5432
+      - DATABASE_NAME=${DB_NAME:-modelverse}
+      - DATABASE_USERNAME=${DB_USER:-postgres}
+      - DATABASE_PASSWORD=${DB_PASSWORD:-postgres}
+      - JWT_SECRET=${JWT_SECRET:-your-secret-key}
+      - ADMIN_JWT_SECRET=${ADMIN_JWT_SECRET:-your-admin-secret}
+      - APP_KEYS=${APP_KEYS:-key1,key2}
+      - API_TOKEN_SALT=${API_TOKEN_SALT:-your-salt}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:1337/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    volumes:
+      - backend-uploads:/app/public/uploads
+
+  postgres:
+    image: postgres:13-alpine
+    ports:
+      - "5432:5432"
+    networks:
+      - modelverse-network
+    environment:
+      - POSTGRES_DB=${DB_NAME:-modelverse}
+      - POSTGRES_USER=${DB_USER:-postgres}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-postgres}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  modelverse-network:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  backend-uploads:
