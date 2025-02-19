@@ -5,6 +5,7 @@ export const environment = {
   version: '1.0.0',
   features: {
     analytics: false,
-    errorReporting: false
+    errorReporting: false,
+    performance: false
   }
 };

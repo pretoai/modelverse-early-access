@@ -15,6 +15,32 @@ export interface MemoryMetric {
   jsHeapSizeLimit: number;
 }
 
+interface LayoutShiftEntry extends PerformanceEntry {
+  hadRecentInput: boolean;
+  value: number;
+}
+
+interface ResourceEntry extends PerformanceEntry {
+  initiatorType: string;
+}
+
+interface FirstInputEntry extends PerformanceEntry {
+  processingStart: number;
+  startTime: number;
+}
+
+interface NavigationEntry extends PerformanceEntry {
+  responseStart: number;
+  requestStart: number;
+  domComplete: number;
+}
+
+interface LargestContentfulPaintEntry extends PerformanceEntry {
+  renderTime: number;
+  loadTime: number;
+  size: number;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -54,6 +80,194 @@ export class PerformanceService {
     this.observeLargestContentfulPaint();
   }
 
+  private observeLayoutShifts(): void {
+    if (!PerformanceObserver.supportedEntryTypes.includes('layout-shift')) {
+      return;
+    }
+
+    let cumulativeLayoutShift = 0;
+
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries() as LayoutShiftEntry[]) {
+        if (!entry.hadRecentInput) {
+          cumulativeLayoutShift += entry.value;
+          this.updateMetric('CLS', {
+            name: 'Cumulative Layout Shift',
+            value: cumulativeLayoutShift,
+            rating: this.getCLSRating(cumulativeLayoutShift),
+            timestamp: Date.now()
+          });
+        }
+      }
+    });
+
+    observer.observe({ entryTypes: ['layout-shift'] });
+  }
+
+  private observeResourceTiming(): void {
+    if (!PerformanceObserver.supportedEntryTypes.includes('resource')) {
+      return;
+    }
+
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries() as ResourceEntry[]) {
+        if (entry.initiatorType === 'img' || entry.initiatorType === 'fetch') {
+          this.updateMetric(`Resource-${entry.name}`, {
+            name: `Resource Timing - ${entry.initiatorType}`,
+            value: entry.duration,
+            rating: this.getResourceTimingRating(entry.duration),
+            timestamp: Date.now()
+          });
+        }
+      }
+    });
+
+    observer.observe({ entryTypes: ['resource'] });
+  }
+
+  private observeFirstInputDelay(): void {
+    if (!PerformanceObserver.supportedEntryTypes.includes('first-input')) {
+      return;
+    }
+
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries() as FirstInputEntry[]) {
+        const firstInputDelay = Math.max(
+          entry.processingStart - entry.startTime,
+          0
+        );
+
+        this.updateMetric('FID', {
+          name: 'First Input Delay',
+          value: firstInputDelay,
+          rating: this.getFIDRating(entry.processingStart - entry.startTime),
+          timestamp: Date.now()
+        });
+      }
+    });
+
+    observer.observe({ entryTypes: ['first-input'] });
+  }
+
+  private observeTimeToInteractive(): void {
+    let timeToInteractive: number;
+
+    const observer = new PerformanceObserver((list) => {
+      const entries = list.getEntries();
+      const lastEntry = entries[entries.length - 1];
+      
+      if (lastEntry && !timeToInteractive) {
+        timeToInteractive = lastEntry.startTime + lastEntry.duration;
+        this.updateMetric(
+          'TTI',
+          {
+            name: 'Time to Interactive',
+            value: timeToInteractive,
+            rating: this.getTTIRating(timeToInteractive),
+            timestamp: Date.now()
+          }
+        );
+      }
+    });
+
+    observer.observe({ entryTypes: ['longtask'] });
+  }
+
+  private observeNavigationTiming(): void {
+    const observer = new PerformanceObserver((list) => {
+      const navigation = list.getEntries()[0] as NavigationEntry;
+      
+      this.updateMetric(
+        'Server Response Time',
+        {
+          name: 'Server Response Time',
+          value: navigation.responseStart - navigation.requestStart,
+          rating: this.getServerResponseRating(navigation.responseStart - navigation.requestStart),
+          timestamp: Date.now()
+        }
+      );
+
+      this.updateMetric(
+        'DOM Complete',
+        {
+          name: 'DOM Complete',
+          value: navigation.domComplete,
+          rating: this.getDOMCompleteRating(navigation.domComplete),
+          timestamp: Date.now()
+        }
+      );
+    });
+
+    observer.observe({ entryTypes: ['navigation'] });
+  }
+
+  private observeLargestContentfulPaint(): void {
+    const observer = new PerformanceObserver((list) => {
+      const entries = list.getEntries();
+      const lastEntry = entries[entries.length - 1] as LargestContentfulPaintEntry;
+      
+      this.updateMetric(
+        'Largest Contentful Paint',
+        {
+          name: 'Largest Contentful Paint',
+          value: lastEntry.renderTime,
+          rating: this.getLCPRating(lastEntry.renderTime),
+          timestamp: Date.now()
+        }
+      );
+    });
+
+    observer.observe({ entryTypes: ['largest-contentful-paint'] });
+  }
+
+  private updateMetric(key: string, metric: PerformanceMetric): void {
+    const currentMetrics = this.metrics.value;
+    currentMetrics.set(key, metric);
+    this.metrics.next(currentMetrics);
+  }
+
+  private getCLSRating(cls: number): 'good' | 'needs-improvement' | 'poor' {
+    if (cls <= 0.1) return 'good';
+    if (cls <= 0.25) return 'needs-improvement';
+    return 'poor';
+  }
+
+  private getFIDRating(fid: number): 'good' | 'needs-improvement' | 'poor' {
+    if (fid <= 100) return 'good';
+    if (fid <= 300) return 'needs-improvement';
+    return 'poor';
+  }
+
+  private getResourceTimingRating(duration: number): 'good' | 'needs-improvement' | 'poor' {
+    if (duration <= 1000) return 'good';
+    if (duration <= 3000) return 'needs-improvement';
+    return 'poor';
+  }
+
+  private getTTIRating(value: number): 'good' | 'needs-improvement' | 'poor' {
+    if (value <= 3800) return 'good';
+    if (value <= 7300) return 'needs-improvement';
+    return 'poor';
+  }
+
+  private getServerResponseRating(value: number): 'good' | 'needs-improvement' | 'poor' {
+    if (value <= 100) return 'good';
+    if (value <= 300) return 'needs-improvement';
+    return 'poor';
+  }
+
+  private getDOMCompleteRating(value: number): 'good' | 'needs-improvement' | 'poor' {
+    if (value <= 2000) return 'good';
+    if (value <= 4000) return 'needs-improvement';
+    return 'poor';
+  }
+
+  private getLCPRating(value: number): 'good' | 'needs-improvement' | 'poor' {
+    if (value <= 2500) return 'good';
+    if (value <= 4000) return 'needs-improvement';
+    return 'poor';
+  }
+
   private initializeMemoryMonitoring(): void {
     if ('memory' in performance) {
       setInterval(() => {
@@ -71,9 +285,13 @@ export class PerformanceService {
     if ('connection' in navigator) {
       const connection = (navigator as any).connection;
       connection.addEventListener('change', () => {
-        this.recordMetric('Network Type', 
-          this.getNetworkScore(connection.effectiveType),
-          this.getNetworkRating(connection.effectiveType)
+        this.updateMetric('Network Type', 
+          {
+            name: 'Network Type',
+            value: this.getNetworkScore(connection.effectiveType),
+            rating: this.getNetworkRating(connection.effectiveType),
+            timestamp: Date.now()
+          }
         );
       });
     }
@@ -89,7 +307,12 @@ export class PerformanceService {
       
       if (currentTime >= lastTime + 1000) {
         const fps = Math.round((frames * 1000) / (currentTime - lastTime));
-        this.recordMetric('Frame Rate', fps, this.getFPSRating(fps));
+        this.updateMetric('Frame Rate', {
+          name: 'Frame Rate',
+          value: fps,
+          rating: this.getFPSRating(fps),
+          timestamp: Date.now()
+        });
         frames = 0;
         lastTime = currentTime;
       }
@@ -103,143 +326,34 @@ export class PerformanceService {
   private observePaintTiming(): void {
     const paintObserver = new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
-        this.recordMetric(entry.name, entry.startTime, this.getPaintRating(entry));
+        this.updateMetric(entry.name, {
+          name: entry.name,
+          value: entry.startTime,
+          rating: this.getPaintRating(entry),
+          timestamp: Date.now()
+        });
       }
     });
 
     paintObserver.observe({ entryTypes: ['paint'] });
   }
 
-  private observeLayoutShifts(): void {
-    const layoutObserver = new PerformanceObserver((list) => {
-      let cumulativeLayoutShift = 0;
-      
-      for (const entry of list.getEntries()) {
-        if (!entry.hadRecentInput) {
-          cumulativeLayoutShift += entry.value;
-        }
-      }
-
-      this.recordMetric('CLS', cumulativeLayoutShift, this.getCLSRating(cumulativeLayoutShift));
-    });
-
-    layoutObserver.observe({ entryTypes: ['layout-shift'] });
-  }
-
   private observeLongTasks(): void {
     const longTaskObserver = new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
-        this.recordMetric(
+        this.updateMetric(
           'Long Task',
-          entry.duration,
-          this.getLongTaskRating(entry.duration)
+          {
+            name: 'Long Task',
+            value: entry.duration,
+            rating: this.getLongTaskRating(entry.duration),
+            timestamp: Date.now()
+          }
         );
       }
     });
 
     longTaskObserver.observe({ entryTypes: ['longtask'] });
-  }
-
-  private observeResourceTiming(): void {
-    const resourceObserver = new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) {
-        if (entry.initiatorType === 'img' || entry.initiatorType === 'fetch') {
-          this.recordMetric(
-            `Resource Load: ${entry.name}`,
-            entry.duration,
-            this.getResourceRating(entry.duration)
-          );
-        }
-      }
-    });
-
-    resourceObserver.observe({ entryTypes: ['resource'] });
-  }
-
-  private observeFirstInputDelay(): void {
-    const fidObserver = new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) {
-        this.recordMetric(
-          'First Input Delay',
-          entry.processingStart - entry.startTime,
-          this.getFIDRating(entry.processingStart - entry.startTime)
-        );
-      }
-    });
-
-    fidObserver.observe({ entryTypes: ['first-input'] });
-  }
-
-  private observeTimeToInteractive(): void {
-    let timeToInteractive: number;
-
-    const observer = new PerformanceObserver((list) => {
-      const entries = list.getEntries();
-      const lastEntry = entries[entries.length - 1];
-      
-      if (lastEntry && !timeToInteractive) {
-        timeToInteractive = lastEntry.startTime + lastEntry.duration;
-        this.recordMetric(
-          'Time to Interactive',
-          timeToInteractive,
-          this.getTTIRating(timeToInteractive)
-        );
-      }
-    });
-
-    observer.observe({ entryTypes: ['longtask'] });
-  }
-
-  private observeNavigationTiming(): void {
-    const observer = new PerformanceObserver((list) => {
-      const navigation = list.getEntries()[0] as PerformanceNavigationTiming;
-      
-      this.recordMetric(
-        'Server Response Time',
-        navigation.responseStart - navigation.requestStart,
-        this.getServerResponseRating(navigation.responseStart - navigation.requestStart)
-      );
-
-      this.recordMetric(
-        'DOM Complete',
-        navigation.domComplete,
-        this.getDOMCompleteRating(navigation.domComplete)
-      );
-    });
-
-    observer.observe({ entryTypes: ['navigation'] });
-  }
-
-  private observeLargestContentfulPaint(): void {
-    const observer = new PerformanceObserver((list) => {
-      const entries = list.getEntries();
-      const lastEntry = entries[entries.length - 1];
-      
-      this.recordMetric(
-        'Largest Contentful Paint',
-        lastEntry.startTime,
-        this.getLCPRating(lastEntry.startTime)
-      );
-    });
-
-    observer.observe({ entryTypes: ['largest-contentful-paint'] });
-  }
-
-  private recordMetric(name: string, value: number, rating: PerformanceMetric['rating']): void {
-    this.metrics.next(this.metrics.getValue().set(name, { name, value, rating, timestamp: performance.now() }));
-
-    // Log to console in development
-    if (!environment.production) {
-      console.log(`Performance Metric - ${name}:`, {
-        value: Math.round(value * 100) / 100,
-        rating
-      });
-    }
-
-    // Send to analytics in production
-    if (environment.production) {
-      this.sendToAnalytics(name, value, rating);
-    }
   }
 
   private getPaintRating(entry: PerformanceEntry): PerformanceMetric['rating'] {
@@ -251,33 +365,9 @@ export class PerformanceService {
     return 'good';
   }
 
-  private getCLSRating(value: number): PerformanceMetric['rating'] {
-    return value < 0.1 ? 'good'
-      : value < 0.25 ? 'needs-improvement'
-      : 'poor';
-  }
-
   private getLongTaskRating(duration: number): PerformanceMetric['rating'] {
     return duration < 50 ? 'good'
       : duration < 100 ? 'needs-improvement'
-      : 'poor';
-  }
-
-  private getResourceRating(duration: number): PerformanceMetric['rating'] {
-    return duration < 1000 ? 'good'
-      : duration < 2000 ? 'needs-improvement'
-      : 'poor';
-  }
-
-  private getFIDRating(value: number): PerformanceMetric['rating'] {
-    return value < 100 ? 'good'
-      : value < 300 ? 'needs-improvement'
-      : 'poor';
-  }
-
-  private getTTIRating(value: number): PerformanceMetric['rating'] {
-    return value < 3800 ? 'good'
-      : value < 7300 ? 'needs-improvement'
       : 'poor';
   }
 
@@ -302,24 +392,6 @@ export class PerformanceService {
       case '2g': return 25;
       default: return 0;
     }
-  }
-
-  private getServerResponseRating(value: number): PerformanceMetric['rating'] {
-    return value < 100 ? 'good'
-      : value < 300 ? 'needs-improvement'
-      : 'poor';
-  }
-
-  private getDOMCompleteRating(value: number): PerformanceMetric['rating'] {
-    return value < 2000 ? 'good'
-      : value < 4000 ? 'needs-improvement'
-      : 'poor';
-  }
-
-  private getLCPRating(value: number): PerformanceMetric['rating'] {
-    return value < 2500 ? 'good'
-      : value < 4000 ? 'needs-improvement'
-      : 'poor';
   }
 
   private sendToAnalytics(name: string, value: number, rating: string): void {

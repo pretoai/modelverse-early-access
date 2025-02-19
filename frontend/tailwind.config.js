@@ -7,26 +7,30 @@ module.exports = {
     extend: {
       colors: {
         primary: {
-          DEFAULT: '#4F46E5',
-          50: '#EBEAFD',
-          100: '#D7D5FB',
-          200: '#AFABF8',
-          300: '#8781F4',
-          400: '#5F57F1',
-          500: '#4F46E5',
-          600: '#2D23D5',
-          700: '#231BA5',
-          800: '#191375',
-          900: '#0F0B45'
-        }
+          50: '#f0f9ff',
+          100: '#e0f2fe',
+          200: '#bae6fd',
+          300: '#7dd3fc',
+          400: '#38bdf8',
+          500: '#0ea5e9',
+          600: '#0284c7',
+          700: '#0369a1',
+          800: '#075985',
+          900: '#0c4a6e',
+        },
       },
       fontFamily: {
         sans: ['Inter var', 'sans-serif'],
       },
+      spacing: {
+        '72': '18rem',
+        '84': '21rem',
+        '96': '24rem',
+      },
     },
   },
-  plugins: [],
-  corePlugins: {
-    preflight: false
-  }
+  plugins: [
+    require('@tailwindcss/forms'),
+    require('@tailwindcss/typography'),
+  ],
 }
