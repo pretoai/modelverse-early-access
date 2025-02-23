@@ -6,7 +6,8 @@ pipeline {
         BUCKET_NAME = 'preto-launch-static-site'
         CREDENTIALS_ID = 'gcp-credentials'
         NODE_VERSION = '18.20.7'
-        DIST_PATH = 'dist/preto-launch'
+        DIST_PATH = 'frontend/dist/preto-launch'
+        FRONTEND_DIR = 'frontend'
     }
     
     tools {
@@ -28,6 +29,7 @@ pipeline {
                     npm -v
                     npm install -g yarn
                     yarn --version
+                    cd ${FRONTEND_DIR}
                     yarn global add @angular/cli
                     ng version
                 '''
@@ -36,22 +38,26 @@ pipeline {
         
         stage('Install Dependencies') {
             steps {
-                sh 'yarn install'
-                
-                // Cache verification
-                sh '''
-                    if [ ! -d "node_modules" ]; then
-                        echo "Error: node_modules directory not found after yarn install"
-                        exit 1
-                    fi
-                '''
+                dir("${FRONTEND_DIR}") {
+                    sh 'yarn install'
+                    
+                    // Cache verification
+                    sh '''
+                        if [ ! -d "node_modules" ]; then
+                            echo "Error: node_modules directory not found after yarn install"
+                            exit 1
+                        fi
+                    '''
+                }
             }
         }
         
         stage('Build') {
             steps {
-                // Build for production with source maps
-                sh 'yarn build --configuration production'
+                dir("${FRONTEND_DIR}") {
+                    // Build for production with source maps
+                    sh 'yarn build --configuration production'
+                }
                 
                 // Verify build output
                 sh '''
