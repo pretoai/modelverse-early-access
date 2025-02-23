@@ -14,6 +14,7 @@ pipeline {
     
     tools {
         nodejs 'Node 18.20.7'
+        dockerTool 'docker'
     }
     
     stages {
@@ -52,11 +53,20 @@ pipeline {
             steps {
                 withCredentials([file(credentialsId: env.CREDENTIALS_ID, variable: 'GOOGLE_APPLICATION_CREDENTIALS')]) {
                     sh '''
+                        # Verify Docker installation
+                        docker --version || {
+                            echo "Docker not found. Please install Docker on the Jenkins server."
+                            exit 1
+                        }
+                        
                         gcloud auth activate-service-account --key-file=${GOOGLE_APPLICATION_CREDENTIALS}
                         gcloud config set project ${PROJECT_ID}
                         
                         # Configure Docker to use gcloud credentials
                         gcloud auth configure-docker ${REGION}-docker.pkg.dev
+                        
+                        # Ensure Docker daemon is running
+                        sudo systemctl status docker || sudo systemctl start docker
                         
                         # Create Artifact Registry repository if it doesn't exist
                         if ! gcloud artifacts repositories describe preto-images --location=${REGION} 2>/dev/null; then
