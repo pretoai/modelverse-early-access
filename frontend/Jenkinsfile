@@ -9,6 +9,10 @@ pipeline {
         DIST_PATH = 'dist/preto-launch'
     }
     
+    tools {
+        nodejs 'Node 18.20.7'  // This matches the name you configured in Global Tool Configuration
+    }
+    
     stages {
         stage('Setup') {
             steps {
@@ -18,22 +22,10 @@ pipeline {
                 // Checkout code
                 checkout scm
                 
-                // Setup Node.js using nvm
+                // Verify Node.js installation
                 sh '''
-                    # Install nvm if not already installed
-                    export NVM_DIR="$HOME/.nvm"
-                    [ -s "$NVM_DIR/nvm.sh" ] || curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash
-                    . "$NVM_DIR/nvm.sh"
-                    
-                    # Install and use Node.js
-                    nvm install ${NODE_VERSION}
-                    nvm use ${NODE_VERSION}
-                    
-                    # Verify installation
                     node -v
                     npm -v
-                    
-                    # Install Angular CLI
                     npm install -g @angular/cli
                     ng version
                 '''
@@ -42,14 +34,10 @@ pipeline {
         
         stage('Install Dependencies') {
             steps {
+                sh 'npm ci'
+                
+                // Cache verification
                 sh '''
-                    export NVM_DIR="$HOME/.nvm"
-                    . "$NVM_DIR/nvm.sh"
-                    nvm use ${NODE_VERSION}
-                    
-                    npm ci
-                    
-                    # Cache verification
                     if [ ! -d "node_modules" ]; then
                         echo "Error: node_modules directory not found after npm ci"
                         exit 1
@@ -60,14 +48,11 @@ pipeline {
         
         stage('Build') {
             steps {
+                // Build for production with source maps
+                sh 'ng build --configuration production'
+                
+                // Verify build output
                 sh '''
-                    export NVM_DIR="$HOME/.nvm"
-                    . "$NVM_DIR/nvm.sh"
-                    nvm use ${NODE_VERSION}
-                    
-                    ng build --configuration production
-                    
-                    # Verify build output
                     if [ ! -d "${DIST_PATH}" ]; then
                         echo "Error: Build output directory not found"
                         exit 1
