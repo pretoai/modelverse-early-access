@@ -15,7 +15,6 @@ pipeline {
     
     tools {
         nodejs 'Node 18.20.7'
-        dockerTool 'docker'
     }
     
     stages {
@@ -340,7 +339,7 @@ pipeline {
                 // Cleanup
                 sh '''
                     # Revoke GCP credentials
-                    gcloud auth revoke --all || true
+                    // gcloud auth revoke --all || true
                     
                     # Remove Docker images
                     docker rmi ${IMAGE_NAME} || true
