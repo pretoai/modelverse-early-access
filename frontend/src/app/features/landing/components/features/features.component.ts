@@ -1,58 +1,86 @@
 import { Component } from '@angular/core';
-
-interface Feature {
-  name: string;
-  description: string;
-  icon: string;
-}
+import { CommonModule } from '@angular/common';
 
 @Component({
   selector: 'app-features',
+  standalone: true,
+  imports: [CommonModule],
   template: `
-    <div class="bg-white py-24 sm:py-32">
-      <div class="mx-auto max-w-7xl px-6 lg:px-8">
-        <div class="mx-auto max-w-2xl lg:text-center">
-          <h2 class="text-base font-semibold leading-7 text-primary-600">Deploy Faster</h2>
-          <p class="mt-2 text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
-            Everything you need to deploy ML models
-          </p>
-          <p class="mt-6 text-lg leading-8 text-gray-600">
-            Cascade provides all the tools and infrastructure you need to deploy, monitor, and scale your machine learning models in production.
-          </p>
+    <section class="py-24 bg-gray-50">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center">
+          <h2 class="text-4xl font-bold tracking-tight text-gray-900">Why Choose Our Platform</h2>
         </div>
-        <div class="mx-auto mt-16 max-w-2xl sm:mt-20 lg:mt-24 lg:max-w-none">
-          <dl class="grid max-w-xl grid-cols-1 gap-x-8 gap-y-16 lg:max-w-none lg:grid-cols-3">
-            <div *ngFor="let feature of features" class="flex flex-col">
-              <dt class="flex items-center gap-x-3 text-base font-semibold leading-7 text-gray-900">
-                <div class="h-5 w-5 flex-none text-primary-600" [innerHTML]="feature.icon"></div>
-                {{ feature.name }}
-              </dt>
-              <dd class="mt-4 flex flex-auto flex-col text-base leading-7 text-gray-600">
-                <p class="flex-auto">{{ feature.description }}</p>
-              </dd>
+
+        <div class="mt-16 grid gap-8 md:grid-cols-2 lg:grid-cols-3">
+          <!-- Smart Discovery -->
+          <div class="bg-white rounded-xl p-8 shadow-sm hover:shadow-md transition-shadow">
+            <div class="flex items-center justify-center w-12 h-12 mb-6 bg-blue-100 rounded-lg">
+              <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
             </div>
-          </dl>
+            <h3 class="text-xl font-semibold text-gray-900 mb-3">Smart Discovery</h3>
+            <p class="text-gray-600">Find the perfect AI model with advanced search and filtering options. Compare features, performance metrics, and use cases to make informed decisions.</p>
+          </div>
+
+          <!-- Community Reviews -->
+          <div class="bg-white rounded-xl p-8 shadow-sm hover:shadow-md transition-shadow">
+            <div class="flex items-center justify-center w-12 h-12 mb-6 bg-blue-100 rounded-lg">
+              <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold text-gray-900 mb-3">Community Reviews</h3>
+            <p class="text-gray-600">Learn from real-world implementations and user experiences. Access detailed reviews, case studies, and implementation stories from our community.</p>
+          </div>
+
+          <!-- Verified Performance -->
+          <div class="bg-white rounded-xl p-8 shadow-sm hover:shadow-md transition-shadow">
+            <div class="flex items-center justify-center w-12 h-12 mb-6 bg-blue-100 rounded-lg">
+              <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold text-gray-900 mb-3">Verified Performance</h3>
+            <p class="text-gray-600">Access reliable benchmarks and performance metrics. Compare model accuracy, speed, and resource requirements across different scenarios.</p>
+          </div>
+
+          <!-- Quick Testing -->
+          <div class="bg-white rounded-xl p-8 shadow-sm hover:shadow-md transition-shadow">
+            <div class="flex items-center justify-center w-12 h-12 mb-6 bg-blue-100 rounded-lg">
+              <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold text-gray-900 mb-3">Quick Testing</h3>
+            <p class="text-gray-600">Test models in our sandbox environment before implementation. Evaluate performance with your own data and use cases in a secure environment.</p>
+          </div>
+
+          <!-- Team Collaboration -->
+          <div class="bg-white rounded-xl p-8 shadow-sm hover:shadow-md transition-shadow">
+            <div class="flex items-center justify-center w-12 h-12 mb-6 bg-blue-100 rounded-lg">
+              <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold text-gray-900 mb-3">Team Collaboration</h3>
+            <p class="text-gray-600">Work together with your team to evaluate and implement models. Share findings, collaborate on testing, and make decisions as a team.</p>
+          </div>
+
+          <!-- Easy Integration -->
+          <div class="bg-white rounded-xl p-8 shadow-sm hover:shadow-md transition-shadow">
+            <div class="flex items-center justify-center w-12 h-12 mb-6 bg-blue-100 rounded-lg">
+              <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+              </svg>
+            </div>
+            <h3 class="text-xl font-semibold text-gray-900 mb-3">Easy Integration</h3>
+            <p class="text-gray-600">Get started quickly with comprehensive documentation and examples. Access detailed guides, code samples, and integration tutorials.</p>
+          </div>
         </div>
       </div>
-    </div>
+    </section>
   `
 })
-export class FeaturesComponent {
-  features: Feature[] = [
-    {
-      name: 'One-Click Deployment',
-      description: 'Deploy your models with a single click. No complex infrastructure setup required.',
-      icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347c-.75.412-1.667-.13-1.667-.986V5.653Z" /></svg>'
-    },
-    {
-      name: 'Real-time Monitoring',
-      description: 'Monitor your model's performance, resource usage, and predictions in real-time.',
-      icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" /></svg>'
-    },
-    {
-      name: 'Automatic Scaling',
-      description: 'Scale your models automatically based on demand. Pay only for what you use.',
-      icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" /></svg>'
-    }
-  ];
-}
+export class FeaturesComponent {}

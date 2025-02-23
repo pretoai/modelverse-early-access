@@ -1,4 +1,6 @@
+import { CommonModule } from '@angular/common';
 import { Component, Input } from '@angular/core';
+import { NzSpinModule } from 'ng-zorro-antd/spin';
 
 @Component({
   selector: 'app-loading-state',
@@ -52,7 +54,11 @@ import { Component, Input } from '@angular/core';
     .animate-spin-reverse {
       animation: spin-reverse 1s linear infinite;
     }
-  `]
+  `],
+  imports: [
+    CommonModule,
+    NzSpinModule
+  ]
 })
 export class LoadingStateComponent {
   @Input() message?: string;

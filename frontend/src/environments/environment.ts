@@ -1,6 +1,6 @@
 export const environment = {
   production: false,
-  apiUrl: 'http://localhost:1337/api',
+  strapiUrl: 'http://localhost:1337',  // Update this with your Strapi backend URL
   appName: 'Cascade',
   version: '1.0.0',
   features: {

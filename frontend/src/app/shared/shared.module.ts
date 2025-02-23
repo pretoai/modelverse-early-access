@@ -25,7 +25,6 @@ const SHARED_MODULES = [
   CommonModule,
   RouterModule,
   ReactiveFormsModule,
-  BrowserAnimationsModule,
   NzButtonModule,
   NzFormModule,
   NzInputModule,

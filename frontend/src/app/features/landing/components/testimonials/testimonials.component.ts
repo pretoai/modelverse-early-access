@@ -1,4 +1,6 @@
+import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
+import { NzCarouselModule } from 'ng-zorro-antd/carousel';
 
 interface Testimonial {
   content: string;
@@ -62,35 +64,39 @@ interface Testimonial {
       text-align: center;
       overflow: hidden;
     }
-  `]
+  `],
+  imports: [
+    CommonModule,
+    NzCarouselModule
+  ]
 })
 export class TestimonialsComponent implements OnInit {
   testimonials: Testimonial[] = [
     {
-      content: "Cascade has transformed how we deploy ML models. What used to take days now takes minutes, and the monitoring capabilities are exceptional.",
+      content: "ModelVerse has transformed how we deploy and manage our ML models. The platform is intuitive and powerful.",
       author: {
-        name: "Sarah Chen",
-        role: "ML Engineering Lead",
+        name: "Sarah Johnson",
+        role: "ML Engineer",
         company: "TechCorp",
-        image: "assets/images/testimonials/sarah.jpg"
+        image: "assets/images/placeholder.svg"
       }
     },
     {
-      content: "The automatic scaling and monitoring features have saved us countless hours of DevOps work. It's exactly what we needed.",
+      content: "The real-time monitoring capabilities have given us unprecedented visibility into our model performance.",
       author: {
-        name: "Michael Rodriguez",
-        role: "Data Science Director",
-        company: "AI Solutions",
-        image: "assets/images/testimonials/michael.jpg"
+        name: "Michael Chen",
+        role: "Data Science Lead",
+        company: "DataTech",
+        image: "assets/images/placeholder.svg"
       }
     },
     {
-      content: "We've reduced our model deployment time by 80% since switching to Cascade. The platform is intuitive and powerful.",
+      content: "Deployment time reduced from days to minutes. ModelVerse is a game-changer for ML teams.",
       author: {
-        name: "Emily Watson",
-        role: "Head of AI",
-        company: "DataFirst",
-        image: "assets/images/testimonials/emily.jpg"
+        name: "Emily Rodriguez",
+        role: "AI Product Manager",
+        company: "AIScale",
+        image: "assets/images/placeholder.svg"
       }
     }
   ];

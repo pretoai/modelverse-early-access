@@ -1,3 +1,4 @@
+import { CommonModule } from '@angular/common';
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 
 @Component({
@@ -51,7 +52,11 @@ import { Component, Input, Output, EventEmitter } from '@angular/core';
         </div>
       </div>
     </div>
-  `
+  `,
+  imports: [
+    CommonModule
+  ]
+  
 })
 export class ErrorBoundaryComponent {
   @Input() error: Error | null = null;
