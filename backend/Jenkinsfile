@@ -97,48 +97,28 @@ pipeline {
             steps {
                 withCredentials([file(credentialsId: env.CREDENTIALS_ID, variable: 'GOOGLE_APPLICATION_CREDENTIALS')]) {
                     sh '''
-                        # Verify Docker installation
-                        docker --version || {
-                            echo "Docker not found. Please install Docker on the Jenkins server."
-                            exit 1
-                        }
-                        
                         # Authenticate with GCP
                         gcloud auth activate-service-account --key-file=${GOOGLE_APPLICATION_CREDENTIALS}
                         gcloud config set project ${PROJECT_ID}
                         gcloud auth configure-docker ${REGION}-docker.pkg.dev --quiet
                         
-                        # Ensure Docker daemon is running
-                        if ! systemctl is-active --quiet docker; then
-                            sudo systemctl start docker
-                            sleep 10  # Wait for Docker to start
-                        fi
-                        
-                        # Create Artifact Registry repository if needed
-                        if ! gcloud artifacts repositories describe preto-images --location=${REGION} 2>/dev/null; then
-                            gcloud artifacts repositories create preto-images \
-                                --repository-format=docker \
-                                --location=${REGION}
-                        fi
-                        
                         # Set image name variables
                         ARTIFACT_REGISTRY="${REGION}-docker.pkg.dev/${PROJECT_ID}/preto-images"
                         IMAGE_NAME="${ARTIFACT_REGISTRY}/strapi:${BUILD_NUMBER}"
                         
-                        # Build and push Docker image with build args
+                        # Build and push Docker image with build args and layer caching
                         cd ${BACKEND_DIR}
+                        docker pull "${ARTIFACT_REGISTRY}/strapi:latest" || true
                         docker build \
                             --build-arg NODE_ENV=production \
                             --build-arg BUILD_VERSION=${BUILD_NUMBER} \
-                            --no-cache \
+                            --cache-from "${ARTIFACT_REGISTRY}/strapi:latest" \
                             -t "${IMAGE_NAME}" .
                         
-                        # Tag also as latest
+                        # Tag and push efficiently
                         docker tag "${IMAGE_NAME}" "${ARTIFACT_REGISTRY}/strapi:latest"
-                        
-                        # Push both tags
-                        docker push ${IMAGE_NAME}
-                        docker push ${ARTIFACT_REGISTRY}/strapi:latest
+                        docker push "${IMAGE_NAME}"
+                        docker push "${ARTIFACT_REGISTRY}/strapi:latest"
                     '''
                 }
             }
@@ -181,53 +161,46 @@ pipeline {
                         # Get Cloud Run URL
                         CLOUD_RUN_URL=$(gcloud run services describe ${SERVICE_NAME} --region=${REGION} --format='get(status.url)')
                         
-                        # Create serverless NEG
-                        if ! gcloud compute network-endpoint-groups describe ${SERVICE_NAME}-neg --region=${REGION} 2>/dev/null; then
+                        # Create or update all resources in parallel
+                        {
+                            # Create serverless NEG if not exists
+                            gcloud compute network-endpoint-groups describe ${SERVICE_NAME}-neg --region=${REGION} 2>/dev/null || \
                             gcloud compute network-endpoint-groups create ${SERVICE_NAME}-neg \
                                 --region=${REGION} \
                                 --network-endpoint-type=serverless \
                                 --cloud-run-service=${SERVICE_NAME}
-                        fi
+                        } &
                         
-                        # Create backend service with enhanced CDN configuration
-                        if ! gcloud compute backend-services describe ${SERVICE_NAME}-backend --global 2>/dev/null; then
+                        {
+                            # Create or update backend service
+                            gcloud compute backend-services describe ${SERVICE_NAME}-backend --global 2>/dev/null || \
                             gcloud compute backend-services create ${SERVICE_NAME}-backend \
                                 --global \
                                 --enable-cdn \
-                                --connection-draining-timeout=300s \
-                                --custom-response-header="Strict-Transport-Security:max-age=31536000; includeSubDomains" \
-                                --custom-response-header="X-Content-Type-Options:nosniff" \
-                                --custom-response-header="X-Frame-Options:DENY" \
-                                --custom-response-header="X-XSS-Protection:1; mode=block"
-                            
-                            # Add NEG to backend service
-                            gcloud compute backend-services add-backend ${SERVICE_NAME}-backend \
-                                --global \
-                                --network-endpoint-group=${SERVICE_NAME}-neg \
-                                --network-endpoint-group-region=${REGION}
-                        fi
+                                --connection-draining-timeout=300s
+                        } &
                         
-                        # Configure CDN caching rules
+                        {
+                            # Create SSL certificate if not exists
+                            gcloud compute ssl-certificates describe ${SERVICE_NAME}-cert --global 2>/dev/null || \
+                            gcloud compute ssl-certificates create ${SERVICE_NAME}-cert \
+                                --domains=${DOMAIN} \
+                                --global
+                        } &
+                        
+                        # Wait for all background jobs to complete
+                        wait
+                        
+                        # Configure remaining resources that depend on the above
                         gcloud compute backend-services update ${SERVICE_NAME}-backend \
                             --global \
                             --cache-mode=USE_ORIGIN_HEADERS \
-                            --cache-ttl=3600s \
-                            --default-ttl=3600s \
-                            --client-ttl=3600s \
-                            --custom-response-header="Cache-Control: public, max-age=3600" \
-                            --enable-cdn=true
-                        
+                            --cache-ttl=3600s
+                            
                         # Create URL map
                         if ! gcloud compute url-maps describe ${SERVICE_NAME}-urlmap --global 2>/dev/null; then
                             gcloud compute url-maps create ${SERVICE_NAME}-urlmap \
                                 --default-service ${SERVICE_NAME}-backend \
-                                --global
-                        fi
-                        
-                        # Create SSL certificate
-                        if ! gcloud compute ssl-certificates describe ${SERVICE_NAME}-cert --global 2>/dev/null; then
-                            gcloud compute ssl-certificates create ${SERVICE_NAME}-cert \
-                                --domains=${DOMAIN} \
                                 --global
                         fi
                         
@@ -345,17 +318,11 @@ pipeline {
         }
         always {
             script {
-                // Cleanup
+                // Efficient cleanup
                 sh '''
-                    # Revoke GCP credentials
-                    gcloud auth revoke --all || true
-                    
-                    # Remove Docker images
-                    docker rmi ${IMAGE_NAME} || true
-                    docker rmi ${ARTIFACT_REGISTRY}/strapi:latest || true
-                    
-                    # Clean workspace
-                    rm -rf .* || true
+                    gcloud auth revoke --all 2>/dev/null || true
+                    docker system prune -f || true
+                    rm -rf .* 2>/dev/null || true
                 '''
                 cleanWs()
             }
