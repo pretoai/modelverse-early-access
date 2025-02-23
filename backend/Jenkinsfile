@@ -1,0 +1,207 @@
+pipeline {
+    agent any
+    
+    environment {
+        PROJECT_ID = 'preto-launch'
+        REGION = 'us-central1'
+        CREDENTIALS_ID = 'gcp-credentials'
+        NODE_VERSION = '18.20.7'
+        BACKEND_DIR = 'backend'
+        SERVICE_NAME = 'strapi-backend'
+        ARTIFACT_REGISTRY = '${REGION}-docker.pkg.dev/${PROJECT_ID}/preto-images'
+        IMAGE_NAME = '${ARTIFACT_REGISTRY}/strapi:${BUILD_NUMBER}'
+    }
+    
+    tools {
+        nodejs 'Node 18.20.7'
+    }
+    
+    stages {
+        stage('Setup') {
+            steps {
+                cleanWs()
+                checkout scm
+                
+                // Create Dockerfile if it doesn't exist
+                writeFile file: "${BACKEND_DIR}/Dockerfile", text: '''
+                    FROM node:18-alpine
+                    
+                    # Install PostgreSQL client
+                    RUN apk add --no-cache postgresql-client
+                    
+                    WORKDIR /app
+                    COPY package.json yarn.lock ./
+                    
+                    # Install node-postgres and other dependencies
+                    RUN yarn add pg && yarn install --production
+                    
+                    COPY . .
+                    
+                    RUN yarn build
+                    
+                    ENV NODE_ENV=production
+                    ENV PORT=8080
+                    
+                    EXPOSE 8080
+                    CMD ["yarn", "start"]
+                '''.stripIndent()
+            }
+        }
+        
+        stage('Build and Push Docker Image') {
+            steps {
+                withCredentials([file(credentialsId: env.CREDENTIALS_ID, variable: 'GOOGLE_APPLICATION_CREDENTIALS')]) {
+                    sh '''
+                        gcloud auth activate-service-account --key-file=${GOOGLE_APPLICATION_CREDENTIALS}
+                        gcloud config set project ${PROJECT_ID}
+                        
+                        # Configure Docker to use gcloud credentials
+                        gcloud auth configure-docker ${REGION}-docker.pkg.dev
+                        
+                        # Create Artifact Registry repository if it doesn't exist
+                        if ! gcloud artifacts repositories describe preto-images --location=${REGION} 2>/dev/null; then
+                            gcloud artifacts repositories create preto-images \
+                                --repository-format=docker \
+                                --location=${REGION}
+                        fi
+                        
+                        # Build and push Docker image
+                        cd ${BACKEND_DIR}
+                        docker build -t ${IMAGE_NAME} .
+                        docker push ${IMAGE_NAME}
+                    '''
+                }
+            }
+        }
+        
+        stage('Deploy to Cloud Run') {
+            steps {
+                withCredentials([file(credentialsId: env.CREDENTIALS_ID, variable: 'GOOGLE_APPLICATION_CREDENTIALS')]) {
+                    sh '''
+                        # Deploy to Cloud Run
+                        gcloud run deploy ${SERVICE_NAME} \
+                            --image=${IMAGE_NAME} \
+                            --region=${REGION} \
+                            --platform=managed \
+                            --allow-unauthenticated \
+                            --port=8080 \
+                            --memory=1Gi \
+                            --cpu=1 \
+                            --min-instances=1 \
+                            --max-instances=10 \
+                            --set-env-vars="NODE_ENV=production" \
+                            --set-cloudsql-instances=${PROJECT_ID}:${REGION}:strapi-db \
+                            --service-account=${SERVICE_NAME}-sa@${PROJECT_ID}.iam.gserviceaccount.com
+                    '''
+                }
+            }
+        }
+        
+        stage('Configure CDN and Load Balancer') {
+            steps {
+                withCredentials([file(credentialsId: env.CREDENTIALS_ID, variable: 'GOOGLE_APPLICATION_CREDENTIALS')]) {
+                    sh '''
+                        # Get Cloud Run URL
+                        CLOUD_RUN_URL=$(gcloud run services describe ${SERVICE_NAME} --region=${REGION} --format='get(status.url)')
+                        
+                        # Create serverless NEG
+                        if ! gcloud compute network-endpoint-groups describe ${SERVICE_NAME}-neg --region=${REGION} 2>/dev/null; then
+                            gcloud compute network-endpoint-groups create ${SERVICE_NAME}-neg \
+                                --region=${REGION} \
+                                --network-endpoint-type=serverless \
+                                --cloud-run-service=${SERVICE_NAME}
+                        fi
+                        
+                        # Create backend service with Cloud CDN
+                        if ! gcloud compute backend-services describe ${SERVICE_NAME}-backend --global 2>/dev/null; then
+                            gcloud compute backend-services create ${SERVICE_NAME}-backend \
+                                --global \
+                                --enable-cdn
+                            
+                            # Add NEG to backend service
+                            gcloud compute backend-services add-backend ${SERVICE_NAME}-backend \
+                                --global \
+                                --network-endpoint-group=${SERVICE_NAME}-neg \
+                                --network-endpoint-group-region=${REGION}
+                        fi
+                        
+                        # Create URL map
+                        if ! gcloud compute url-maps describe ${SERVICE_NAME}-urlmap --global 2>/dev/null; then
+                            gcloud compute url-maps create ${SERVICE_NAME}-urlmap \
+                                --default-service ${SERVICE_NAME}-backend \
+                                --global
+                        fi
+                        
+                        # Create SSL certificate
+                        if ! gcloud compute ssl-certificates describe ${SERVICE_NAME}-cert --global 2>/dev/null; then
+                            gcloud compute ssl-certificates create ${SERVICE_NAME}-cert \
+                                --domains=strapi.preto.ai \
+                                --global
+                        fi
+                        
+                        # Create HTTPS proxy
+                        if ! gcloud compute target-https-proxies describe ${SERVICE_NAME}-https-proxy 2>/dev/null; then
+                            gcloud compute target-https-proxies create ${SERVICE_NAME}-https-proxy \
+                                --url-map=${SERVICE_NAME}-urlmap \
+                                --ssl-certificates=${SERVICE_NAME}-cert \
+                                --global
+                        fi
+                        
+                        # Create forwarding rule
+                        if ! gcloud compute forwarding-rules describe ${SERVICE_NAME}-https-rule 2>/dev/null; then
+                            gcloud compute forwarding-rules create ${SERVICE_NAME}-https-rule \
+                                --target-https-proxy=${SERVICE_NAME}-https-proxy \
+                                --global \
+                                --ports=443
+                        fi
+                        
+                        # Set CDN caching rules
+                        gcloud compute backend-services update ${SERVICE_NAME}-backend \
+                            --global \
+                            --cache-mode=CACHE_ALL_STATIC \
+                            --cache-ttl=3600s \
+                            --default-ttl=3600s
+                    '''
+                }
+            }
+        }
+    }
+    
+    post {
+        success {
+            script {
+                def lbIP = sh(
+                    script: "gcloud compute forwarding-rules describe ${SERVICE_NAME}-https-rule --global --format='get(IPAddress)'",
+                    returnStdout: true
+                ).trim()
+                
+                def serviceUrl = sh(
+                    script: "gcloud run services describe ${SERVICE_NAME} --region=${REGION} --format='get(status.url)'",
+                    returnStdout: true
+                ).trim()
+                
+                echo """
+                    Deployment successful!
+                    Load Balancer IP: ${lbIP}
+                    Cloud Run URL: ${serviceUrl}
+                    
+                    Please ensure your DNS records are configured:
+                    - A record for strapi.preto.ai -> ${lbIP}
+                    
+                    Note: 
+                    - SSL certificate provisioning may take up to 24 hours
+                    - Strapi admin panel will be available at https://strapi.preto.ai/admin
+                    - API endpoints will be available at https://strapi.preto.ai
+                    - Cloud CDN is enabled and will cache static assets automatically
+                """
+            }
+        }
+        failure {
+            echo 'Deployment failed! Check the logs for details.'
+        }
+        always {
+            // sh 'gcloud auth revoke --all || true'
+            cleanWs()
+        }
+    }
+}
