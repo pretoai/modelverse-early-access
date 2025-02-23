@@ -129,8 +129,10 @@ pipeline {
                                 --ssl-certificates=preto-launch-cert
                         fi
                         
-                        # Create forwarding rule
-                        if ! gcloud compute forwarding-rules describe preto-launch-https-rule 2>/dev/null; then
+                        # Create or update forwarding rule
+                        if gcloud compute forwarding-rules describe preto-launch-https-rule --global &>/dev/null; then
+                            echo "Forwarding rule already exists, skipping creation"
+                        else
                             gcloud compute forwarding-rules create preto-launch-https-rule \
                                 --target-https-proxy=preto-launch-https-proxy \
                                 --global \
