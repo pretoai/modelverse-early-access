@@ -51,8 +51,8 @@ pipeline {
                     COPY --from=builder /app/public ./public
                     
                     # Install production dependencies only
-                    RUN yarn install --production && \
-                        yarn add pg && \
+                    RUN yarn install --production --network-timeout 100000&& \
+                        yarn add pg --network-timeout 100000 && \
                         yarn cache clean
                     
                     # Set security headers and configurations
@@ -166,7 +166,7 @@ pipeline {
                             --cpu-throttling \
                             --execution-environment=gen2 \
                             --vpc-connector=${SERVICE_NAME}-vpc 
-                                                        
+
                         # Wait for deployment to be ready
                         gcloud run services wait ${SERVICE_NAME} --region=${REGION}
                     '''
