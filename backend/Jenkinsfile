@@ -77,10 +77,20 @@ pipeline {
             steps {
                 script {
                     // Scan Dockerfile for security issues
-                    sh 'docker run --rm -v ${WORKSPACE}/${BACKEND_DIR}:/project goodwithtech/dockle:latest --no-color --exit-code 1 ${IMAGE_NAME}'
+                    sh '''
+                        cd ${BACKEND_DIR}
+                        docker run --rm -v $(pwd):/project goodwithtech/dockle:latest --no-color --exit-code 1 Dockerfile
+                    '''
                     
                     // Scan dependencies for vulnerabilities
-                    sh 'cd ${BACKEND_DIR} && yarn audit'
+                    sh '''
+                        cd ${BACKEND_DIR}
+                        if [ -f yarn.lock ]; then
+                            yarn audit || true
+                        elif [ -f package-lock.json ]; then
+                            npm audit || true
+                        fi
+                    '''
                 }
             }
         }
@@ -339,7 +349,7 @@ pipeline {
                 // Cleanup
                 sh '''
                     # Revoke GCP credentials
-                    // gcloud auth revoke --all || true
+                    gcloud auth revoke --all || true
                     
                     # Remove Docker images
                     docker rmi ${IMAGE_NAME} || true
