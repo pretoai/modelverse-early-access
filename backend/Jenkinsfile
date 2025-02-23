@@ -128,24 +128,24 @@ pipeline {
             steps {
                 withCredentials([file(credentialsId: env.CREDENTIALS_ID, variable: 'GOOGLE_APPLICATION_CREDENTIALS')]) {
                     sh '''
-    gcloud run deploy ${SERVICE_NAME} \
-                            --image=${IMAGE_NAME} \
-                            --region=${REGION} \
-                            --platform=managed \
-                            --allow-unauthenticated \
-                            --port=8080 \
-                            --memory=1Gi \
-                            --cpu=1 \
-                            --min-instances=1 \
-                            --max-instances=10 \
-                            --set-env-vars="NODE_ENV=production,SECURE_HEADERS=true,TRUST_PROXY=true" \
-                            --set-cloudsql-instances=${PROJECT_ID}:${REGION}:strapi-db \
-                            --service-account=${SERVICE_NAME}-sa@${PROJECT_ID}.iam.gserviceaccount.com \
-                            --concurrency=80 \
-                            --timeout=300s \
-                            --cpu-throttling \
-                            --execution-environment=gen2 \
-                            --vpc-connector=${SERVICE_NAME}-vpc 
+                        gcloud run deploy strapi-backend \
+                        --image=gcr.io/preto-launch/strapi-backend:latest \  # or your actual image path
+                        --region=us-central1 \
+                        --platform=managed \
+                        --allow-unauthenticated \
+                        --port=8080 \
+                        --memory=1Gi \
+                        --cpu=1 \
+                        --min-instances=1 \
+                        --max-instances=10 \
+                        --set-env-vars=NODE_ENV=production,SECURE_HEADERS=true,TRUST_PROXY=true \
+                        --set-cloudsql-instances=preto-launch:us-central1:strapi-db \
+                        --service-account=strapi-backend-sa@preto-launch.iam.gserviceaccount.com \
+                        --concurrency=80 \
+                        --timeout=300s \
+                        --cpu-throttling \
+                        --execution-environment=gen2 \
+                        --vpc-connector=strapi-backend-vpc
 
                         # Wait for deployment to be ready
                         gcloud run services wait ${SERVICE_NAME} --region=${REGION}
