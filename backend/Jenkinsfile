@@ -8,8 +8,6 @@ pipeline {
         NODE_VERSION = '18.20.7'
         BACKEND_DIR = 'backend'
         SERVICE_NAME = 'strapi-backend'
-        ARTIFACT_REGISTRY = '${REGION}-docker.pkg.dev/${PROJECT_ID}/preto-images'
-        IMAGE_NAME = '${ARTIFACT_REGISTRY}/strapi:${BUILD_NUMBER}'
         DOMAIN = 'strapi.preto.ai'
     }
     
@@ -123,16 +121,20 @@ pipeline {
                                 --location=${REGION}
                         fi
                         
+                        # Set image name variables
+                        ARTIFACT_REGISTRY="${REGION}-docker.pkg.dev/${PROJECT_ID}/preto-images"
+                        IMAGE_NAME="${ARTIFACT_REGISTRY}/strapi:${BUILD_NUMBER}"
+                        
                         # Build and push Docker image with build args
                         cd ${BACKEND_DIR}
                         docker build \
                             --build-arg NODE_ENV=production \
                             --build-arg BUILD_VERSION=${BUILD_NUMBER} \
                             --no-cache \
-                            -t ${IMAGE_NAME} .
+                            -t "${IMAGE_NAME}" .
                         
                         # Tag also as latest
-                        docker tag ${IMAGE_NAME} ${ARTIFACT_REGISTRY}/strapi:latest
+                        docker tag "${IMAGE_NAME}" "${ARTIFACT_REGISTRY}/strapi:latest"
                         
                         # Push both tags
                         docker push ${IMAGE_NAME}
@@ -146,8 +148,7 @@ pipeline {
             steps {
                 withCredentials([file(credentialsId: env.CREDENTIALS_ID, variable: 'GOOGLE_APPLICATION_CREDENTIALS')]) {
                     sh '''
-                        # Deploy to Cloud Run with improved configuration
-                        gcloud run deploy ${SERVICE_NAME} \
+    gcloud run deploy ${SERVICE_NAME} \
                             --image=${IMAGE_NAME} \
                             --region=${REGION} \
                             --platform=managed \
