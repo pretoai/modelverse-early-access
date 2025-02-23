@@ -101,7 +101,6 @@ pipeline {
                         gsutil -m setmeta -h "Content-Type:text/css" gs://${BUCKET_NAME}/**/*.css
                         gsutil -m setmeta -h "Content-Type:application/javascript" gs://${BUCKET_NAME}/**/*.js
                     '''                    
-                    # Load Balancer Setup
                     sh '''
                         # Create backend bucket
                         if ! gcloud compute backend-buckets describe preto-launch-backend 2>/dev/null; then
