@@ -9,10 +9,6 @@ pipeline {
         DIST_PATH = 'dist/preto-launch'
     }
     
-    tools {
-        nodejs 'Node 18.20.7'  // This matches the name you configured in Global Tool Configuration
-    }
-    
     stages {
         stage('Setup') {
             steps {
@@ -27,7 +23,7 @@ pipeline {
                     # Install nvm if not already installed
                     export NVM_DIR="$HOME/.nvm"
                     [ -s "$NVM_DIR/nvm.sh" ] || curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash
-                    [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+                    . "$NVM_DIR/nvm.sh"
                     
                     # Install and use Node.js
                     nvm install ${NODE_VERSION}
@@ -48,7 +44,7 @@ pipeline {
             steps {
                 sh '''
                     export NVM_DIR="$HOME/.nvm"
-                    [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+                    . "$NVM_DIR/nvm.sh"
                     nvm use ${NODE_VERSION}
                     
                     npm ci
@@ -66,7 +62,7 @@ pipeline {
             steps {
                 sh '''
                     export NVM_DIR="$HOME/.nvm"
-                    [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+                    . "$NVM_DIR/nvm.sh"
                     nvm use ${NODE_VERSION}
                     
                     ng build --configuration production
