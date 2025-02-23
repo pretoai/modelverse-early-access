@@ -10,7 +10,7 @@ pipeline {
     }
     
     tools {
-        nodejs 'Node 18.20.7'  // This matches the name you configured in Global Tool Configuration
+        nodejs 'Node 18.20.7'
     }
     
     stages {
@@ -22,11 +22,13 @@ pipeline {
                 // Checkout code
                 checkout scm
                 
-                // Verify Node.js installation
+                // Verify Node.js installation and install Yarn
                 sh '''
                     node -v
                     npm -v
-                    npm install -g @angular/cli
+                    npm install -g yarn
+                    yarn --version
+                    yarn global add @angular/cli
                     ng version
                 '''
             }
@@ -34,12 +36,12 @@ pipeline {
         
         stage('Install Dependencies') {
             steps {
-                sh 'npm ci'
+                sh 'yarn install'
                 
                 // Cache verification
                 sh '''
                     if [ ! -d "node_modules" ]; then
-                        echo "Error: node_modules directory not found after npm ci"
+                        echo "Error: node_modules directory not found after yarn install"
                         exit 1
                     fi
                 '''
@@ -49,7 +51,7 @@ pipeline {
         stage('Build') {
             steps {
                 // Build for production with source maps
-                sh 'ng build --configuration production'
+                sh 'yarn build --configuration production'
                 
                 // Verify build output
                 sh '''
