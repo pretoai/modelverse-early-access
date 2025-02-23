@@ -86,19 +86,21 @@ pipeline {
                             exit 1
                         fi
                         
+                    '''
+                    sh '''
                         # Upload to GCS bucket with appropriate caching headers
                         gsutil -m rsync -r -d ${DIST_PATH} gs://${BUCKET_NAME}
                         
                         # Set cache control headers
                         gsutil -m setmeta -h "Cache-Control:no-cache,max-age=0" gs://${BUCKET_NAME}/**/*.html
                         gsutil -m setmeta -h "Cache-Control:public,max-age=31536000" gs://${BUCKET_NAME}/assets/**
-                        gsutil -m setmeta -h "Cache-Control:public,max-age=31536000" $(gsutil ls -r "gs://preto-launch-static-site/**" | grep -E "\.(js|css|png|jpg|jpeg|gif|svg|woff|woff2|ttf|eot)$")                        
+                        gsutil -m setmeta -h "Cache-Control:public,max-age=31536000" `gsutil ls -r "gs://${BUCKET_NAME}/**" | grep -E '\\.(js|css|png|jpg|jpeg|gif|svg|woff|woff2|ttf|eot)$'`
+                        
                         # Set content types
                         gsutil -m setmeta -h "Content-Type:text/html" gs://${BUCKET_NAME}/**/*.html
                         gsutil -m setmeta -h "Content-Type:text/css" gs://${BUCKET_NAME}/**/*.css
                         gsutil -m setmeta -h "Content-Type:application/javascript" gs://${BUCKET_NAME}/**/*.js
-                    '''
-                    
+                    '''                    
                     # Load Balancer Setup
                     sh '''
                         # Create backend bucket
