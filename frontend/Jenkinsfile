@@ -6,7 +6,7 @@ pipeline {
         BUCKET_NAME = 'preto-launch-static-site'
         CREDENTIALS_ID = 'gcp-credentials'
         NODE_VERSION = '18.20.7'
-        DIST_PATH = 'frontend/dist/modelverse-early-access'  // Updated to match your project name
+        DIST_PATH = 'frontend/dist/frontend/browser'  // Updated to match your project name
         FRONTEND_DIR = 'frontend'
     }
     
