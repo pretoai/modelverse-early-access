@@ -165,9 +165,8 @@ pipeline {
                             --timeout=300s \
                             --cpu-throttling \
                             --execution-environment=gen2 \
-                            --vpc-connector=${SERVICE_NAME}-vpc \
-                            --health-checks=true
-                            
+                            --vpc-connector=${SERVICE_NAME}-vpc 
+                                                        
                         # Wait for deployment to be ready
                         gcloud run services wait ${SERVICE_NAME} --region=${REGION}
                     '''
