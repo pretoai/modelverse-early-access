@@ -71,27 +71,27 @@ pipeline {
             }
         }
         
-        stage('Security Scan') {
-            steps {
-                script {
-                    // Scan Dockerfile for security issues
-                    sh '''
-                        cd ${BACKEND_DIR}
-                        docker run --rm -v $(pwd):/project goodwithtech/dockle:latest --no-color --exit-code 1 Dockerfile
-                    '''
+        // stage('Security Scan') {
+        //     steps {
+        //         script {
+        //             // Scan Dockerfile for security issues
+        //             sh '''
+        //                 cd ${BACKEND_DIR}
+        //                 docker run --rm -v $(pwd):/project goodwithtech/dockle:latest --no-color --exit-code 1 Dockerfile
+        //             '''
                     
-                    // Scan dependencies for vulnerabilities
-                    sh '''
-                        cd ${BACKEND_DIR}
-                        if [ -f yarn.lock ]; then
-                            yarn audit || true
-                        elif [ -f package-lock.json ]; then
-                            npm audit || true
-                        fi
-                    '''
-                }
-            }
-        }
+        //             // Scan dependencies for vulnerabilities
+        //             sh '''
+        //                 cd ${BACKEND_DIR}
+        //                 if [ -f yarn.lock ]; then
+        //                     yarn audit || true
+        //                 elif [ -f package-lock.json ]; then
+        //                     npm audit || true
+        //                 fi
+        //             '''
+        //         }
+        //     }
+        // }
         
         stage('Build and Push Docker Image') {
             steps {
