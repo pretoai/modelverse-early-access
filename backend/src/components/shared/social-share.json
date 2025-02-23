@@ -1,0 +1,52 @@
+{
+  "collectionName": "components_shared_social_shares",
+  "info": {
+    "displayName": "Social Share",
+    "description": "Social media sharing metadata"
+  },
+  "options": {},
+  "attributes": {
+    "socialTitle": {
+      "type": "string",
+      "maxLength": 60
+    },
+    "socialDescription": {
+      "type": "text",
+      "maxLength": 160
+    },
+    "socialImage": {
+      "type": "media",
+      "multiple": false,
+      "allowedTypes": ["images"]
+    },
+    "twitterUsername": {
+      "type": "string"
+    },
+    "twitterCardType": {
+      "type": "enumeration",
+      "enum": [
+        "summary",
+        "summary_large_image",
+        "app",
+        "player"
+      ],
+      "default": "summary_large_image"
+    },
+    "enableAutoShare": {
+      "type": "boolean",
+      "default": false
+    },
+    "shareOnTwitter": {
+      "type": "boolean",
+      "default": true
+    },
+    "shareOnLinkedIn": {
+      "type": "boolean",
+      "default": true
+    },
+    "shareOnFacebook": {
+      "type": "boolean",
+      "default": true
+    }
+  }
+}
