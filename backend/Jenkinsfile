@@ -128,12 +128,23 @@ pipeline {
             steps {
                 withCredentials([file(credentialsId: env.CREDENTIALS_ID, variable: 'GOOGLE_APPLICATION_CREDENTIALS')]) {
                     sh '''
-                        gcloud run deploy strapi-backend \
+                        # Increase the timeout for gcloud commands
+                        export CLOUDSDK_CORE_OPERATION_TIMEOUT=1800
+                        
+                        # Deploy with basic configuration first
+                        gcloud beta run deploy ${SERVICE_NAME} \
                             --image=${REGION}-docker.pkg.dev/${PROJECT_ID}/preto-images/strapi:latest \
-                            --region=us-central1 \
+                            --region=${REGION} \
                             --platform=managed \
                             --allow-unauthenticated \
-                            --port=8080 \
+                            --port=8080
+                        
+                        # Wait for basic deployment to be ready
+                        gcloud run services wait ${SERVICE_NAME} --region=${REGION}
+                        
+                        # Then apply additional configurations
+                        gcloud beta run services update ${SERVICE_NAME} \
+                            --region=${REGION} \
                             --memory=1Gi \
                             --cpu=1 \
                             --min-instances=1 \
@@ -146,8 +157,8 @@ pipeline {
                             --cpu-throttling \
                             --execution-environment=gen2 \
                             --vpc-connector=strapi-backend-vpc
-
-                        # Wait for deployment to be ready
+                        
+                        # Wait for final deployment to be ready
                         gcloud run services wait ${SERVICE_NAME} --region=${REGION}
                     '''
                 }
