@@ -48,7 +48,7 @@ pipeline {
                             --memory=2Gi \
                             --cpu=2 \
                             --min-instances=1 \
-                            --max-instances=10 \
+                            --max-instances=5 \
                             --set-env-vars=NODE_ENV=production \
                             --set-cloudsql-instances=${PROJECT_ID}:${REGION}:strapi-db \
                             --service-account=strapi-backend-sa@${PROJECT_ID}.iam.gserviceaccount.com
