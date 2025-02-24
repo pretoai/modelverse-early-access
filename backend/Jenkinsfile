@@ -4,95 +4,13 @@ pipeline {
     environment {
         PROJECT_ID = 'preto-launch'
         REGION = 'us-central1'
-        CREDENTIALS_ID = 'gcp-credentials'
-        NODE_VERSION = '18.20.7'
-        BACKEND_DIR = 'backend'
         SERVICE_NAME = 'strapi-backend'
+        BACKEND_DIR = 'backend'
         DOMAIN = 'strapi.preto.ai'
+        CREDENTIALS_ID = 'gcp-credentials'
     }
-    
-    tools {
-        nodejs 'Node 18.20.7'
-    }
-    
+
     stages {
-        stage('Setup') {
-            steps {
-                cleanWs()
-                checkout scm
-                
-                // Create optimized multi-stage Dockerfile
-                writeFile file: "${BACKEND_DIR}/Dockerfile", text: '''
-                    # Build stage
-                    FROM node:18-alpine AS builder
-                    
-                    WORKDIR /app
-                    COPY package.json yarn.lock ./
-                    
-                    # Install dependencies
-                    RUN yarn install
-                    
-                    # Copy source and build
-                    COPY . .
-                    RUN yarn build
-                    
-                    # Production stage
-                    FROM node:18-alpine
-                    
-                    # Install PostgreSQL client
-                    RUN apk add --no-cache postgresql-client
-                    
-                    WORKDIR /app
-                    
-                    # Copy only necessary files from builder
-                    COPY --from=builder /app/package.json /app/yarn.lock ./
-                    COPY --from=builder /app/dist/ ./build
-                    COPY --from=builder /app/config ./config
-                    COPY --from=builder /app/public ./public
-                    
-                    # Install production dependencies only
-                    RUN yarn install --production --network-timeout 100000&& \
-                        yarn add pg --network-timeout 100000 && \
-                        yarn cache clean
-                    
-                    # Set security headers and configurations
-                    ENV NODE_ENV=production \
-                        PORT=8080 \
-                        SECURE_HEADERS=true \
-                        TRUST_PROXY=true
-                    
-                    # Health check configuration
-                    HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-                        CMD wget --no-verbose --tries=1 --spider http://localhost:8080/_health || exit 1
-                    
-                    EXPOSE 8080
-                    CMD ["yarn", "start"]
-                '''.stripIndent()
-            }
-        }
-        
-        // stage('Security Scan') {
-        //     steps {
-        //         script {
-        //             // Scan Dockerfile for security issues
-        //             sh '''
-        //                 cd ${BACKEND_DIR}
-        //                 docker run --rm -v $(pwd):/project goodwithtech/dockle:latest --no-color --exit-code 1 Dockerfile
-        //             '''
-                    
-        //             // Scan dependencies for vulnerabilities
-        //             sh '''
-        //                 cd ${BACKEND_DIR}
-        //                 if [ -f yarn.lock ]; then
-        //                     yarn audit || true
-        //                 elif [ -f package-lock.json ]; then
-        //                     npm audit || true
-        //                 fi
-        //             '''
-        //         }
-        //     }
-        // }
-        
         stage('Build and Push Docker Image') {
             steps {
                 withCredentials([file(credentialsId: env.CREDENTIALS_ID, variable: 'GOOGLE_APPLICATION_CREDENTIALS')]) {
@@ -106,16 +24,9 @@ pipeline {
                         ARTIFACT_REGISTRY="${REGION}-docker.pkg.dev/${PROJECT_ID}/preto-images"
                         IMAGE_NAME="${ARTIFACT_REGISTRY}/strapi:${BUILD_NUMBER}"
                         
-                        # Build and push Docker image with build args and layer caching
+                        # Build and push Docker image
                         cd ${BACKEND_DIR}
-                        docker pull "${ARTIFACT_REGISTRY}/strapi:latest" || true
-                        docker build \
-                            --build-arg NODE_ENV=production \
-                            --build-arg BUILD_VERSION=${BUILD_NUMBER} \
-                            --cache-from "${ARTIFACT_REGISTRY}/strapi:latest" \
-                            -t "${IMAGE_NAME}" .
-                        
-                        # Tag and push efficiently
+                        docker build -t "${IMAGE_NAME}" .
                         docker tag "${IMAGE_NAME}" "${ARTIFACT_REGISTRY}/strapi:latest"
                         docker push "${IMAGE_NAME}"
                         docker push "${ARTIFACT_REGISTRY}/strapi:latest"
@@ -123,220 +34,37 @@ pipeline {
                 }
             }
         }
-        
+
         stage('Deploy to Cloud Run') {
             steps {
                 withCredentials([file(credentialsId: env.CREDENTIALS_ID, variable: 'GOOGLE_APPLICATION_CREDENTIALS')]) {
                     sh '''
-                        # Increase the timeout for gcloud commands
-                        export CLOUDSDK_CORE_OPERATION_TIMEOUT=1800
-                        
-                        # Deploy with basic configuration first
-                        gcloud beta run deploy ${SERVICE_NAME} \
-                            --image=${REGION}-docker.pkg.dev/${PROJECT_ID}/preto-images/strapi:latest \
+                        gcloud run deploy ${SERVICE_NAME} \
+                            --image=${REGION}-docker.pkg.dev/${PROJECT_ID}/preto-images/strapi:${BUILD_NUMBER} \
                             --region=${REGION} \
                             --platform=managed \
                             --allow-unauthenticated \
-                            --port=8080
-                        
-                        # Wait for basic deployment to be ready
-                        gcloud run services wait ${SERVICE_NAME} --region=${REGION}
-                        
-                        # Then apply additional configurations
-                        gcloud beta run services update ${SERVICE_NAME} \
-                            --region=${REGION} \
-                            --memory=1Gi \
-                            --cpu=1 \
+                            --port=8080 \
+                            --memory=2Gi \
+                            --cpu=2 \
                             --min-instances=1 \
                             --max-instances=10 \
-                            --set-env-vars=NODE_ENV=production,SECURE_HEADERS=true,TRUST_PROXY=true \
-                            --set-cloudsql-instances=preto-launch:us-central1:strapi-db \
-                            --service-account=strapi-backend-sa@preto-launch.iam.gserviceaccount.com \
-                            --concurrency=80 \
-                            --timeout=300s \
-                            --cpu-throttling \
-                            --execution-environment=gen2 \
-                            --vpc-connector=strapi-backend-vpc
-                        
-                        # Wait for final deployment to be ready
-                        gcloud run services wait ${SERVICE_NAME} --region=${REGION}
-                    '''
-                }
-            }
-        }
-        
-        stage('Configure CDN and Load Balancer') {
-            steps {
-                withCredentials([file(credentialsId: env.CREDENTIALS_ID, variable: 'GOOGLE_APPLICATION_CREDENTIALS')]) {
-                    sh '''
-                        # Get Cloud Run URL
-                        CLOUD_RUN_URL=$(gcloud run services describe ${SERVICE_NAME} --region=${REGION} --format='get(status.url)')
-                        
-                        # Create or update all resources in parallel
-                        {
-                            # Create serverless NEG if not exists
-                            gcloud compute network-endpoint-groups describe ${SERVICE_NAME}-neg --region=${REGION} 2>/dev/null || \
-                            gcloud compute network-endpoint-groups create ${SERVICE_NAME}-neg \
-                                --region=${REGION} \
-                                --network-endpoint-type=serverless \
-                                --cloud-run-service=${SERVICE_NAME}
-                        } &
-                        
-                        {
-                            # Create or update backend service
-                            gcloud compute backend-services describe ${SERVICE_NAME}-backend --global 2>/dev/null || \
-                            gcloud compute backend-services create ${SERVICE_NAME}-backend \
-                                --global \
-                                --enable-cdn \
-                                --connection-draining-timeout=300s
-                        } &
-                        
-                        {
-                            # Create SSL certificate if not exists
-                            gcloud compute ssl-certificates describe ${SERVICE_NAME}-cert --global 2>/dev/null || \
-                            gcloud compute ssl-certificates create ${SERVICE_NAME}-cert \
-                                --domains=${DOMAIN} \
-                                --global
-                        } &
-                        
-                        # Wait for all background jobs to complete
-                        wait
-                        
-                        # Configure remaining resources that depend on the above
-                        gcloud compute backend-services update ${SERVICE_NAME}-backend \
-                            --global \
-                            --cache-mode=USE_ORIGIN_HEADERS \
-                            --cache-ttl=3600s
-                            
-                        # Create URL map
-                        if ! gcloud compute url-maps describe ${SERVICE_NAME}-urlmap --global 2>/dev/null; then
-                            gcloud compute url-maps create ${SERVICE_NAME}-urlmap \
-                                --default-service ${SERVICE_NAME}-backend \
-                                --global
-                        fi
-                        
-                        # Create HTTPS proxy
-                        if ! gcloud compute target-https-proxies describe ${SERVICE_NAME}-https-proxy 2>/dev/null; then
-                            gcloud compute target-https-proxies create ${SERVICE_NAME}-https-proxy \
-                                --url-map=${SERVICE_NAME}-urlmap \
-                                --ssl-certificates=${SERVICE_NAME}-cert \
-                                --global
-                        fi
-                        
-                        # Create forwarding rule
-                        if ! gcloud compute forwarding-rules describe ${SERVICE_NAME}-https-rule --global 2>/dev/null; then
-                            gcloud compute forwarding-rules create ${SERVICE_NAME}-https-rule \
-                                --target-https-proxy=${SERVICE_NAME}-https-proxy \
-                                --global \
-                                --ports=443
-                        fi
-                    '''
-                }
-            }
-        }
-        
-        stage('Verify Deployment') {
-            steps {
-                script {
-                    // Wait for SSL certificate provisioning
-                    sh '''
-                        # Check SSL certificate status
-                        CERT_STATUS=$(gcloud compute ssl-certificates describe ${SERVICE_NAME}-cert --global --format='get(managed.status)')
-                        if [ "$CERT_STATUS" != "ACTIVE" ]; then
-                            echo "Warning: SSL certificate is not yet active. Status: $CERT_STATUS"
-                        fi
-                        
-                        # Verify Cloud Run service health
-                        SERVICE_URL=$(gcloud run services describe ${SERVICE_NAME} --region=${REGION} --format='get(status.url)')
-                        curl -s -o /dev/null -w "%{http_code}" $SERVICE_URL/_health | grep 200 || {
-                            echo "Error: Service health check failed"
-                            exit 1
-                        }
+                            --set-env-vars=NODE_ENV=production \
+                            --set-cloudsql-instances=${PROJECT_ID}:${REGION}:strapi-db \
+                            --service-account=strapi-backend-sa@${PROJECT_ID}.iam.gserviceaccount.com
                     '''
                 }
             }
         }
     }
-    
+
     post {
-        success {
-            script {
-                def lbIP = sh(
-                    script: "gcloud compute forwarding-rules describe ${SERVICE_NAME}-https-rule --global --format='get(IPAddress)'",
-                    returnStdout: true
-                ).trim()
-                
-                def serviceUrl = sh(
-                    script: "gcloud run services describe ${SERVICE_NAME} --region=${REGION} --format='get(status.url)'",
-                    returnStdout: true
-                ).trim()
-                
-                echo """
-                    ✅ Deployment successful!
-                    
-                    Load Balancer IP: ${lbIP}
-                    Cloud Run URL: ${serviceUrl}
-                    
-                    DNS Configuration Required:
-                    - A record: ${DOMAIN} -> ${lbIP}
-                    
-                    Important Notes:
-                    - SSL certificate provisioning may take up to 24 hours
-                    - Admin panel: https://${DOMAIN}/admin
-                    - API endpoints: https://${DOMAIN}/api
-                    - Cloud CDN is enabled with 1-hour cache for static assets
-                    - Health check endpoint: /_health
-                    
-                    Security Features Enabled:
-                    - HTTPS enforced
-                    - Secure headers configured
-                    - Cloud CDN caching
-                    - Session affinity
-                    - VPC connector
-                    - Gen2 execution environment
-                """
-                
-                // Send notification (customize as needed)
-                emailext (
-                    subject: "✅ Deployment Successful: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
-                    body: "Deployment completed successfully. Access the application at https://${DOMAIN}",
-                    recipientProviders: [[$class: 'DevelopersRecipientProvider']]
-                )
-            }
-        }
-        failure {
-            script {
-                def failureStage = env.STAGE_NAME
-                echo """
-                    ❌ Deployment failed at stage: ${failureStage}
-                    
-                    Please check:
-                    1. Jenkins build logs
-                    2. Cloud Run service logs
-                    3. Load balancer configuration
-                    4. SSL certificate status
-                    
-                    Run 'gcloud logging read' for detailed GCP logs.
-                """
-                
-                // Send failure notification
-                emailext (
-                    subject: "❌ Deployment Failed: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
-                    body: "Deployment failed at stage: ${failureStage}. Check Jenkins logs for details.",
-                    recipientProviders: [[$class: 'DevelopersRecipientProvider']]
-                )
-            }
-        }
         always {
-            script {
-                // Efficient cleanup
-                sh '''
-                    gcloud auth revoke --all 2>/dev/null || true
-                    docker system prune -f || true
-                    rm -rf .* 2>/dev/null || true
-                '''
-                cleanWs()
-            }
+            cleanWs()
+            sh '''
+                gcloud auth revoke --all || true
+                docker system prune -f || true
+            '''
         }
     }
 }

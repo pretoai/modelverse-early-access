@@ -4,50 +4,39 @@ FROM node:18-alpine as builder
 # Set working directory
 WORKDIR /app
 
-# Copy package files
-COPY package*.json ./
-
 # Install dependencies
-RUN npm ci
+COPY package.json yarn.lock ./
+RUN yarn install --frozen-lockfile
 
-# Copy source code
+# Copy source
 COPY . .
 
-# Build the application
-RUN npm run build
+# Build
+RUN yarn build
 
 # Production stage
 FROM node:18-alpine
 
-# Install necessary packages
-RUN apk add --no-cache dumb-init
-
 # Set working directory
 WORKDIR /app
 
-# Copy package files
-COPY package*.json ./
+# Install production dependencies
+COPY package.json yarn.lock ./
+RUN yarn install --production --frozen-lockfile
 
-# Install production dependencies only
-RUN npm ci --only=production
-
-# Copy built assets from builder stage
-COPY --from=builder /app/dist ./dist
+# Copy built assets from builder
+COPY --from=builder /app/build ./build
 COPY --from=builder /app/config ./config
+COPY --from=builder /app/public ./public
+COPY --from=builder /app/package.json .
+COPY --from=builder /app/yarn.lock .
 
 # Set environment variables
-ENV NODE_ENV=production \
-    PORT=1337
-
-# Add healthcheck
-HEALTHCHECK --interval=30s --timeout=3s \
-  CMD wget -q --spider http://localhost:1337/health || exit 1
+ENV NODE_ENV=production
+ENV PORT=8080
 
 # Expose port
-EXPOSE 1337
+EXPOSE 8080
 
-# Use dumb-init as entrypoint
-ENTRYPOINT ["dumb-init", "--"]
-
-# Start the application
-CMD ["npm", "run", "start"]
+# Start command
+CMD ["yarn", "start"]
