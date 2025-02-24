@@ -25,11 +25,15 @@ COPY package.json yarn.lock ./
 RUN yarn install --production --frozen-lockfile
 
 # Copy built assets from builder
-COPY --from=builder /app/build ./build
+# Copy built assets from builder
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/.strapi ./.strapi
 COPY --from=builder /app/config ./config
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/package.json .
 COPY --from=builder /app/yarn.lock .
+COPY --from=builder /app/database ./database
+COPY --from=builder /app/src ./src
 
 # Set environment variables
 ENV NODE_ENV=production
