@@ -32,7 +32,7 @@ export interface StatusResponse {
   providedIn: 'root'
 })
 export class WaitlistService {
-  private apiUrl = `${environment.apiUrl}/waitlist`;
+  private apiUrl = `${environment.strapiUrl}/waitlist`;
 
   constructor(private http: HttpClient) {}
 
